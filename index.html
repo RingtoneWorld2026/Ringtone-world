@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ringtone World - MP3 رنگ ٹونز</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#101522;color:#f5f7fb}
+    header{padding:28px 18px;text-align:center;background:linear-gradient(135deg,#182b52,#5b2a83)}
+    h1{margin:0 0 8px;font-size:34px}.sub{color:#e0ddf4}
+    main{max-width:980px;margin:24px auto;padding:0 16px}
+    .panel{background:#1b2435;border:1px solid #303d55;border-radius:16px;padding:18px;margin-bottom:18px}
+    input,select,button{font:inherit;border-radius:9px;padding:11px;border:1px solid #53617a}
+    input,select{background:#111a29;color:white}button{background:#7c4dce;color:white;border:0;cursor:pointer}
+    .search{width:100%;margin-bottom:12px}.chips{display:flex;gap:8px;flex-wrap:wrap}
+    .chips button{background:#34435e}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+    .item{background:#202c40;padding:14px;border-radius:12px}.item h3{margin:0 0 12px}
+    audio{width:100%;margin:8px 0}.actions{display:flex;gap:8px;align-items:center}
+    a{color:#bfa1ff}.muted{color:#aab5c8}.hidden{display:none}
+    label{display:block;margin:9px 0 5px}.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+    @media(max-width:500px){h1{font-size:27px}}
+  </style>
+</head>
+<body>
+<header><h1>🎵 Ringtone World</h1><div class="sub">آپ کی پسندیدہ MP3 رنگ ٹونز ایک جگہ</div></header>
+<main>
+  <section class="panel">
+    <input id="search" class="search" placeholder="رنگ ٹون تلاش کریں..." oninput="render()">
+    <div class="chips" id="categories"></div>
+  </section>
+  <section id="list" class="grid"></section>
+  <section class="panel">
+    <h2>ایڈمن پینل</h2>
+    <div id="loginBox">
+      <label>ایڈمن پاس ورڈ</label><input id="password" type="password" placeholder="پاس ورڈ">
+      <button onclick="login()">لاگ اِن</button>
+    </div>
+    <div id="adminBox" class="hidden">
+      <div class="admin-grid">
+        <div><label>رنگ ٹون کا نام</label><input id="title" placeholder="مثلاً خوبصورت رنگ ٹون"></div>
+        <div><label>کیٹیگری</label><input id="category" placeholder="مثلاً اسلامی، اردو"></div>
+        <div><label>MP3 فائل</label><input id="audio" type="file" accept=".mp3,audio/mpeg"></div>
+      </div>
+      <p><button onclick="addRingtone()">رنگ ٹون اپ لوڈ کریں</button> <button onclick="logout()">لاگ آؤٹ</button></p>
+      <p class="muted">صرف ایسی آڈیو اپ لوڈ کریں جس کے حقوق آپ کے پاس ہوں یا جس کی اجازت ہو۔</p>
+    </div>
+    <p id="message" class="muted"></p>
+  </section>
+</main>
+<script>
+let items=[], selected="سب";
+const $=id=>document.getElementById(id);
+async function load(){try{const r=await fetch('/api/ringtones');items=await r.json();render();}catch(e){$('list').textContent='فہرست لوڈ نہیں ہو سکی';}}
+function render(){
+ const q=$('search').value.toLowerCase();
+ const cats=['سب',...new Set(items.map(x=>x.category||'عام'))];
+ $('categories').innerHTML=cats.map(c=>`<button onclick="selected=${JSON.stringify(c)};render()">${c}</button>`).join('');
+ const filtered=items.filter(x=>(selected==='سب'||x.category===selected)&&(`${x.title} ${x.category}`).toLowerCase().includes(q));
+ $('list').innerHTML=filtered.length?filtered.map(x=>`<article class="item"><h3>${esc(x.title)}</h3><div class="muted">${esc(x.category||'عام')}</div><audio controls preload="none" src="${x.file}"></audio><div class="actions"><a href="${x.file}" download>MP3 ڈاؤن لوڈ کریں</a><button onclick="removeItem('${x.id}')">حذف</button></div></article>`).join(''):'<div class="panel">ابھی کوئی رنگ ٹون موجود نہیں۔</div>';
+}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function login(){const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});const d=await r.json();$('message').textContent=d.error||'لاگ اِن ہو گیا';if(r.ok){$('loginBox').classList.add('hidden');$('adminBox').classList.remove('hidden');}}
+async function addRingtone(){const f=$('audio').files[0];if(!f){$('message').textContent='MP3 فائل منتخب کریں';return;}const fd=new FormData();fd.append('audio',f);fd.append('title',$('title').value);fd.append('category',$('category').value);const r=await fetch('/api/admin/ringtones',{method:'POST',body:fd});const d=await r.json();$('message').textContent=d.error||'اپ لوڈ مکمل';if(r.ok){$('audio').value='';$('title').value='';load();}}
+async function removeItem(id){if(!confirm('کیا آپ یہ رنگ ٹون حذف کرنا چاہتے ہیں؟'))return;const r=await fetch('/api/admin/ringtones/'+id,{method:'DELETE'});if(r.ok)load();}
+async function logout(){await fetch('/api/admin/logout',{method:'POST'});$('adminBox').classList.add('hidden');$('loginBox').classList.remove('hidden');}
+load();
+</script>
+</body></html>
